@@ -2,7 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolveProjectHealthSnapshot } from "../src/lib/notifications";
+import { environment, LaunchType } from "@raycast/api";
+import { appleScriptCalls } from "./mocks/raycast-utils";
+import { notifyBackgroundHealthChanges, resolveProjectHealthSnapshot } from "../src/lib/notifications";
 import {
   buildAuditFixCommand,
   buildInstallCommand,
@@ -18,6 +20,7 @@ import {
   parseNpmOutdatedJson,
   parseYarnAuditNdjson,
   parseYarnOutdatedNdjson,
+  safeRollbackFileIfUnchanged,
 } from "../src/lib/package-manager";
 import { buildShellCommandLine, shellQuote } from "../src/lib/terminal";
 import { DependencyKind } from "../src/types";
@@ -218,34 +221,82 @@ describe("outdated and audit JSON parsers", () => {
     expect(parseYarnAuditNdjson(errorWithSummary)).toBeNull();
   });
 
-  it("scans installed nested and scoped packages in node_modules for advisory fallback", () => {
+  it("scans nested, scoped, pnpm/bun store packages and flags truncation", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "packdeck-nm-test-"));
     try {
-      expect(collectInstalledNodeModulesPackages(tmpDir)).toEqual({ payload: {}, scannedTree: false });
+      expect(collectInstalledNodeModulesPackages(tmpDir)).toEqual({
+        payload: {},
+        scannedTree: false,
+        truncated: false,
+        packageCount: 0,
+      });
 
       const directPkg = path.join(tmpDir, "node_modules", "express");
       const nestedPkg = path.join(directPkg, "node_modules", "qs");
       const scopedPkg = path.join(tmpDir, "node_modules", "@scope", "helper");
+      const pnpmTransitivePkg = path.join(tmpDir, "node_modules", ".pnpm", "tar@6.1.0", "node_modules", "tar");
+      const bunTransitivePkg = path.join(tmpDir, "node_modules", ".bun", "ws@8.17.0", "node_modules", "ws");
       fs.mkdirSync(nestedPkg, { recursive: true });
       fs.mkdirSync(scopedPkg, { recursive: true });
+      fs.mkdirSync(pnpmTransitivePkg, { recursive: true });
+      fs.mkdirSync(bunTransitivePkg, { recursive: true });
 
       fs.writeFileSync(path.join(directPkg, "package.json"), JSON.stringify({ name: "express", version: "4.18.2" }));
       fs.writeFileSync(path.join(nestedPkg, "package.json"), JSON.stringify({ name: "qs", version: "6.11.0" }));
-      fs.writeFileSync(path.join(scopedPkg, "package.json"), JSON.stringify({ name: "@scope/helper", version: "1.2.3" }));
+      fs.writeFileSync(
+        path.join(scopedPkg, "package.json"),
+        JSON.stringify({ name: "@scope/helper", version: "1.2.3" }),
+      );
+      fs.writeFileSync(
+        path.join(pnpmTransitivePkg, "package.json"),
+        JSON.stringify({ name: "tar", version: "6.1.0" }),
+      );
+      fs.writeFileSync(path.join(bunTransitivePkg, "package.json"), JSON.stringify({ name: "ws", version: "8.17.0" }));
 
       const result = collectInstalledNodeModulesPackages(tmpDir);
       expect(result.scannedTree).toBe(true);
+      expect(result.truncated).toBe(false);
+      expect(result.packageCount).toBe(5);
       expect(result.payload).toEqual({
         express: ["4.18.2"],
         qs: ["6.11.0"],
         "@scope/helper": ["1.2.3"],
+        tar: ["6.1.0"],
+        ws: ["8.17.0"],
       });
+
+      // Capping maxPackages must mark truncated = true so audit is labeled partial
+      const capped = collectInstalledNodeModulesPackages(tmpDir, 2);
+      expect(capped.truncated).toBe(true);
+      expect(capped.packageCount).toBe(2);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 
-  it("preserves prior security warnings and outdated counts when menu bar refresh fails", () => {
+  it("rolls back package.json only when unchanged externally", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "packdeck-rollback-test-"));
+    try {
+      const pkgPath = path.join(tmpDir, "package.json");
+      const original = '{"name":"demo","dependencies":{"zod":"^3.23.0"}}\n';
+      const moved = '{"name":"demo","devDependencies":{"zod":"^3.23.0"}}\n';
+      const externalEdit = '{"name":"demo","devDependencies":{"zod":"^3.23.0"},"scripts":{"test":"vitest"}}\n';
+
+      // Safe rollback when file matches our written content
+      fs.writeFileSync(pkgPath, moved, "utf8");
+      expect(safeRollbackFileIfUnchanged(pkgPath, moved, original)).toBe("rolled-back");
+      expect(fs.readFileSync(pkgPath, "utf8")).toBe(original);
+
+      // Refuses to erase later external edits
+      fs.writeFileSync(pkgPath, externalEdit, "utf8");
+      expect(safeRollbackFileIfUnchanged(pkgPath, moved, original)).toBe("conflict");
+      expect(fs.readFileSync(pkgPath, "utf8")).toBe(externalEdit);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves prior warnings on failure and alerts independently when only one check fails", async () => {
     const previous = {
       projectPath: "/tmp/demo",
       projectName: "demo",
@@ -257,7 +308,7 @@ describe("outdated and audit JSON parsers", () => {
       checkedAt: 1000,
     };
 
-    const next = resolveProjectHealthSnapshot({
+    const bothFailed = resolveProjectHealthSnapshot({
       projectPath: "/tmp/demo",
       projectName: "demo",
       packageManager: "npm",
@@ -279,11 +330,49 @@ describe("outdated and audit JSON parsers", () => {
       now: 2000,
     });
 
-    expect(next.vulnerabilityCount).toBe(2);
-    expect(next.criticalOrHighCount).toBe(1);
-    expect(next.outdatedCount).toBe(3);
-    expect(next.checkedAt).toBe(1000);
-    expect(next.lastError).toContain("Offline");
-    expect(next.lastError).toContain("fetch failed");
+    expect(bothFailed.vulnerabilityCount).toBe(2);
+    expect(bothFailed.criticalOrHighCount).toBe(1);
+    expect(bothFailed.outdatedCount).toBe(3);
+    expect(bothFailed.checkedAt).toBe(1000);
+    expect(bothFailed.outdatedError).toContain("Offline");
+    expect(bothFailed.auditError).toContain("fetch failed");
+
+    // Outdated check fails while audit discovers a NEW high vulnerability -> security alert must still fire!
+    const partialSnap = resolveProjectHealthSnapshot({
+      projectPath: "/tmp/demo",
+      projectName: "demo",
+      packageManager: "npm",
+      previous,
+      outdatedResult: { status: "rejected", reason: new Error("Outdated timed out") },
+      auditResult: {
+        status: "fulfilled",
+        value: {
+          projectPath: "/tmp/demo",
+          packageManager: "npm",
+          timestamp: 3000,
+          total: 3,
+          counts: { critical: 0, high: 2, moderate: 1, low: 0, info: 0 },
+          vulnerabilities: [],
+          source: "cli",
+        },
+      },
+      now: 3000,
+    });
+
+    expect(partialSnap.outdatedError).toContain("Outdated timed out");
+    expect(partialSnap.auditError).toBeUndefined();
+    expect(partialSnap.criticalOrHighCount).toBe(2);
+
+    const prevLaunchType = environment.launchType;
+    appleScriptCalls.length = 0;
+    try {
+      (environment as { launchType: string }).launchType = LaunchType.Background;
+      await notifyBackgroundHealthChanges([partialSnap], { "/tmp/demo": previous });
+      expect(appleScriptCalls).toHaveLength(1);
+      expect(appleScriptCalls[0].args?.[1]).toBe("Packdeck Security Alert");
+      expect(appleScriptCalls[0].args?.[0]).toContain("demo (2 high/critical)");
+    } finally {
+      (environment as { launchType: string }).launchType = prevLaunchType;
+    }
   });
 });

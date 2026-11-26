@@ -5,11 +5,14 @@ import {
   buildRunScriptCommand,
   buildUninstallCommand,
   buildUpdateCommand,
+  isValidPackageName,
+  isValidVersionSpec,
   parseNpmAuditJson,
   parseNpmOutdatedJson,
   parseYarnAuditNdjson,
   parseYarnOutdatedNdjson,
 } from "../src/lib/package-manager";
+import { buildShellCommandLine, shellQuote } from "../src/lib/terminal";
 import { DependencyKind } from "../src/types";
 
 describe("package-manager command builders", () => {
@@ -49,6 +52,21 @@ describe("package-manager command builders", () => {
     expect(buildAuditFixCommand("npm", true)?.display).toBe("npm audit fix --force");
     expect(buildAuditFixCommand("pnpm", false)?.display).toBe("pnpm audit --fix");
     expect(buildAuditFixCommand("bun", false)).toBeNull();
+  });
+
+  it("validates package names and version specs against flag injection", () => {
+    expect(isValidPackageName("zod")).toBe(true);
+    expect(isValidPackageName("@tanstack/react-query")).toBe(true);
+    expect(isValidPackageName("--registry=https://evil.example")).toBe(false);
+    expect(isValidPackageName("foo; rm -rf /")).toBe(false);
+
+    expect(isValidVersionSpec("^3.24.0")).toBe(true);
+    expect(isValidVersionSpec("latest")).toBe(true);
+    expect(isValidVersionSpec("--flag")).toBe(false);
+    expect(isValidVersionSpec("1.0.0 && whoami")).toBe(false);
+
+    expect(shellQuote("it's $(safe)")).toBe("'it'\\''s $(safe)'");
+    expect(buildShellCommandLine("npm", ["run", "dev"])).toBe("'npm' 'run' 'dev'");
   });
 });
 

@@ -26,7 +26,7 @@ import {
   executeUpdate,
   listGlobalPackages,
 } from "./lib/package-manager";
-import { getFavourites, toggleFavourite } from "./lib/storage";
+import { getFavorites, toggleFavorite } from "./lib/storage";
 import { ExtensionPreferences, GlobalPackage, PackageManagerName } from "./types";
 
 type ManagerFilter = "all" | PackageManagerName;
@@ -67,8 +67,8 @@ export default function GlobalPackagesCommand() {
     [installedManagers, managerFilter],
   );
 
-  const { data: favourites, revalidate: revalidateFavs } = usePromise(getFavourites);
-  const favNames = useMemo(() => new Set((favourites ?? []).map((f) => f.name)), [favourites]);
+  const { data: favorites, revalidate: revalidateFavs } = usePromise(getFavorites);
+  const favNames = useMemo(() => new Set((favorites ?? []).map((f) => f.name)), [favorites]);
 
   const packages = useMemo(() => globals ?? [], [globals]);
   const outdatedGlobals = useMemo(() => packages.filter((p) => Boolean(p.bump)), [packages]);
@@ -204,7 +204,7 @@ export default function GlobalPackagesCommand() {
   }
 
   async function handleToggleFav(pkg: GlobalPackage) {
-    const res = await toggleFavourite({
+    const res = await toggleFavorite({
       name: pkg.name,
       description: `Global ${pkg.packageManager} package`,
       version: pkg.latestVersion ?? pkg.version,
@@ -213,7 +213,7 @@ export default function GlobalPackagesCommand() {
     await revalidateFavs();
     await showToast({
       style: Toast.Style.Success,
-      title: res.isFavourite ? `Added ${pkg.name} to Favourites` : `Removed ${pkg.name} from Favourites`,
+      title: res.isFavorite ? `Added ${pkg.name} to Favorites` : `Removed ${pkg.name} from Favorites`,
     });
   }
 
@@ -296,7 +296,7 @@ export default function GlobalPackagesCommand() {
                 title={pkg.name}
                 subtitle={bumpMeta && pkg.latestVersion ? `${pkg.version} → ${pkg.latestVersion}` : `v${pkg.version}`}
                 accessories={[
-                  ...(isFav ? [{ icon: { source: Icon.Star, tintColor: Color.Yellow }, tooltip: "Favourite" }] : []),
+                  ...(isFav ? [{ icon: { source: Icon.Star, tintColor: Color.Yellow }, tooltip: "Favorite" }] : []),
                   ...(bumpMeta ? [{ tag: { value: bumpMeta.label, color: bumpMeta.color } }] : []),
                   { tag: { value: pmMeta.label, color: pmMeta.color } },
                 ]}
@@ -336,7 +336,7 @@ export default function GlobalPackagesCommand() {
                       />
                     </ActionPanel.Section>
 
-                    <ActionPanel.Section title="Install & Favourites">
+                    <ActionPanel.Section title="Install & Favorites">
                       <Action.Push
                         title="Install New Global Package…"
                         icon={Icon.Download}
@@ -344,7 +344,7 @@ export default function GlobalPackagesCommand() {
                         target={<InstallPackageForm defaultGlobal onSuccess={revalidate} />}
                       />
                       <Action
-                        title={isFav ? "Remove from Favourites" : "Add to Favourites"}
+                        title={isFav ? "Remove from Favorites" : "Add to Favorites"}
                         icon={isFav ? Icon.StarDisabled : Icon.Star}
                         shortcut={{ modifiers: ["cmd"], key: "f" }}
                         onAction={() => handleToggleFav(pkg)}
@@ -353,10 +353,7 @@ export default function GlobalPackagesCommand() {
                         title="Copy Global Install Command"
                         content={buildInstallCommand(pkg.packageManager, pkg.name, { isGlobal: true }).display}
                       />
-                      <Action.OpenInBrowser
-                        title="Open on Npmjs.com"
-                        url={`https://www.npmjs.com/package/${pkg.name}`}
-                      />
+                      <Action.OpenInBrowser title="Open on npm" url={`https://www.npmjs.com/package/${pkg.name}`} />
                     </ActionPanel.Section>
                   </ActionPanel>
                 }

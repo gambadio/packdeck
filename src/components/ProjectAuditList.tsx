@@ -23,6 +23,7 @@ import { PackageDetailView } from "./PackageDetailView";
 interface ProjectAuditListProps {
   project: LocalProject;
   searchBarAccessory?: List.Props["searchBarAccessory"];
+  isNested?: boolean;
 }
 
 function getRemediationText(vuln: SecurityVulnerability, pm: LocalProject["packageManager"]): string {
@@ -41,7 +42,7 @@ function getRemediationText(vuln: SecurityVulnerability, pm: LocalProject["packa
     : "No automated patch reported yet. Check advisory for workarounds.";
 }
 
-export function ProjectAuditList({ project, searchBarAccessory }: ProjectAuditListProps) {
+export function ProjectAuditList({ project, searchBarAccessory, isNested = false }: ProjectAuditListProps) {
   const prefs = getPreferenceValues<ExtensionPreferences>();
   const [severityFilter, setSeverityFilter] = useState<"all" | AuditSeverity>("all");
   const [showDetails, setShowDetails] = useState(true);
@@ -154,7 +155,7 @@ export function ProjectAuditList({ project, searchBarAccessory }: ProjectAuditLi
     <List
       isLoading={isLoading}
       isShowingDetail={showDetails && filtered.length > 0}
-      navigationTitle={`Security Audit — ${project.name}`}
+      navigationTitle={isNested ? `Security Audit — ${project.name}` : undefined}
       searchBarPlaceholder={`Filter vulnerabilities in ${project.name}...`}
       searchBarAccessory={searchBarAccessory ?? defaultDropdown}
     >

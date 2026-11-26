@@ -6,7 +6,7 @@ import { formatBytes, formatDuration, formatNumber, formatRelativeTime } from ".
 import { notifyOperationResult } from "../lib/notifications";
 import { buildInstallCommand, executeInstall } from "../lib/package-manager";
 import { fetchPackageDetail } from "../lib/registry";
-import { getFavourites, toggleFavourite } from "../lib/storage";
+import { getFavorites, toggleFavorite } from "../lib/storage";
 import { InstallPackageForm } from "./InstallPackageForm";
 
 interface PackageDetailViewProps {
@@ -68,8 +68,8 @@ export function PackageDetailView({ packageName, activeProject, onMutated }: Pac
     error,
   } = usePromise(async (name: string) => fetchPackageDetail(name, prefs.registryUrl), [packageName]);
 
-  const { data: favourites, revalidate: revalidateFavs } = usePromise(getFavourites);
-  const isFav = useMemo(() => (favourites ?? []).some((f) => f.name === packageName), [favourites, packageName]);
+  const { data: favorites, revalidate: revalidateFavs } = usePromise(getFavorites);
+  const isFav = useMemo(() => (favorites ?? []).some((f) => f.name === packageName), [favorites, packageName]);
 
   const markdown = useMemo(() => {
     if (error) {
@@ -125,8 +125,8 @@ export function PackageDetailView({ packageName, activeProject, onMutated }: Pac
     }
   }
 
-  async function handleToggleFavourite() {
-    const res = await toggleFavourite({
+  async function handleToggleFavorite() {
+    const res = await toggleFavorite({
       name: packageName,
       description: detail?.description ?? "",
       version: detail?.latestVersion ?? "",
@@ -140,7 +140,7 @@ export function PackageDetailView({ packageName, activeProject, onMutated }: Pac
     await revalidateFavs();
     await showToast({
       style: Toast.Style.Success,
-      title: res.isFavourite ? `Added ${packageName} to Favourites` : `Removed ${packageName} from Favourites`,
+      title: res.isFavorite ? `Added ${packageName} to Favorites` : `Removed ${packageName} from Favorites`,
     });
   }
 
@@ -269,10 +269,10 @@ export function PackageDetailView({ packageName, activeProject, onMutated }: Pac
               onAction={() => setViewMode((m) => (m === "readme" ? "versions" : "readme"))}
             />
             <Action
-              title={isFav ? "Remove from Favourites" : "Add to Favourites"}
+              title={isFav ? "Remove from Favorites" : "Add to Favorites"}
               icon={isFav ? Icon.StarDisabled : Icon.Star}
               shortcut={{ modifiers: ["cmd"], key: "f" }}
-              onAction={handleToggleFavourite}
+              onAction={handleToggleFavorite}
             />
           </ActionPanel.Section>
 
@@ -297,7 +297,7 @@ export function PackageDetailView({ packageName, activeProject, onMutated }: Pac
 
           {detail && (
             <ActionPanel.Section title="Links">
-              <Action.OpenInBrowser title="Open on Npmjs.com" url={detail.npmUrl} />
+              <Action.OpenInBrowser title="Open on npm" url={detail.npmUrl} />
               {detail.repositoryUrl && <Action.OpenInBrowser title="Open Repository" url={detail.repositoryUrl} />}
               {detail.homepage && <Action.OpenInBrowser title="Open Homepage" url={detail.homepage} />}
               {detail.releasesUrl && <Action.OpenInBrowser title="Open Releases" url={detail.releasesUrl} />}

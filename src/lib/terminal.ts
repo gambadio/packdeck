@@ -1,23 +1,33 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { TerminalApp } from "../types";
 import { execCommand } from "./env";
 
-function shellQuote(value: string): string {
+export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
 function appleScriptQuote(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  return value
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/[\r\n]+/g, " ");
+}
+
+export function buildShellCommandLine(bin: string, args: string[]): string {
+  return [shellQuote(bin), ...args.map(shellQuote)].join(" ");
 }
 
 export async function runCommandInTerminal(
   projectPath: string,
-  commandString: string,
+  command: { bin: string; args: string[]; display?: string },
   terminal: TerminalApp = "Terminal",
 ): Promise<{ launched: boolean; error?: string }> {
-  const fullCmd = `cd ${shellQuote(projectPath)} && ${commandString}`;
+  const safeExecLine = buildShellCommandLine(command.bin, command.args);
+  const displayLabel = command.display ?? [command.bin, ...command.args].join(" ");
+  const fullCmd = `cd ${shellQuote(projectPath)} && ${safeExecLine}`;
 
   if (terminal === "Terminal") {
     const script = [
@@ -46,18 +56,19 @@ export async function runCommandInTerminal(
     return res.exitCode === 0 ? { launched: true } : { launched: false, error: res.stderr };
   }
 
-  // For Warp, Ghostty, Alacritty, Kitty: create an executable .command launcher script in tmpdir
-  // and open it with the chosen terminal app (safe, supports spaces & interactive TTY)
-  const tmpScript = path.join(os.tmpdir(), `packdeck-run-${Date.now()}.command`);
+  // For Warp, Ghostty, Alacritty, Kitty: create a self-cleaning .command launcher script
+  // using single-quoted argv so no shell interpolation occurs.
+  const tmpScript = path.join(os.tmpdir(), `packdeck-run-${crypto.randomUUID()}.command`);
   const scriptContent = [
     "#!/bin/zsh",
+    'rm -f -- "$0"',
     `cd ${shellQuote(projectPath)} || exit 1`,
-    `echo "\\033[1;36m▶ Packdeck:\\033[0m ${commandString.replace(/"/g, '\\"')}"`,
-    commandString,
-    "exec $SHELL -l",
+    `printf '\\033[1;36m▶ Packdeck:\\033[0m %s\\n' ${shellQuote(displayLabel)}`,
+    safeExecLine,
+    'exec "$SHELL" -l',
   ].join("\n");
 
-  fs.writeFileSync(tmpScript, `${scriptContent}\n`, { mode: 0o755 });
+  fs.writeFileSync(tmpScript, `${scriptContent}\n`, { mode: 0o700 });
 
   const appNameMap: Record<Exclude<TerminalApp, "Terminal" | "iTerm">, string> = {
     Warp: "Warp",
@@ -68,8 +79,12 @@ export async function runCommandInTerminal(
 
   const res = await execCommand("/usr/bin/open", ["-a", appNameMap[terminal], tmpScript], { timeoutMs: 10_000 });
   if (res.exitCode !== 0) {
-    // Graceful fallback to macOS Terminal.app
-    return runCommandInTerminal(projectPath, commandString, "Terminal");
+    try {
+      fs.unlinkSync(tmpScript);
+    } catch {
+      // ignore cleanup error
+    }
+    return runCommandInTerminal(projectPath, command, "Terminal");
   }
   return { launched: true };
 }

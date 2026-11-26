@@ -60,8 +60,17 @@ function setCached<T>(key: string, data: T, ttlMs: number): void {
 }
 
 export function normalizeRegistryUrl(registryUrl?: string): string {
-  const base = (registryUrl || DEFAULT_REGISTRY_URL).trim();
-  return base.replace(/\/+$/, "") || DEFAULT_REGISTRY_URL;
+  const base = (registryUrl || DEFAULT_REGISTRY_URL).trim().replace(/\/+$/, "");
+  if (!base) return DEFAULT_REGISTRY_URL;
+  try {
+    const parsed = new URL(base);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return DEFAULT_REGISTRY_URL;
+    }
+    return base;
+  } catch {
+    return DEFAULT_REGISTRY_URL;
+  }
 }
 
 export function encodePackageName(name: string): string {
@@ -182,7 +191,7 @@ export async function searchNpmPackages(
   options: { registryUrl?: string; size?: number; includeDownloads?: boolean } = {},
 ): Promise<NpmSearchResult[]> {
   const trimmed = query.trim();
-  if (!trimmed) return [];
+  if (trimmed.length < 2) return [];
 
   const registry = normalizeRegistryUrl(options.registryUrl);
   const size = options.size ?? 25;

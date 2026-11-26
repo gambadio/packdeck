@@ -5,7 +5,7 @@ import { ExtensionPreferences, InstallDependencyType, LocalProject, PackageManag
 import { PACKAGE_MANAGER_META } from "../lib/constants";
 import { formatDuration, formatPathForDisplay } from "../lib/format";
 import { notifyOperationResult } from "../lib/notifications";
-import { buildInstallCommand, executeInstall } from "../lib/package-manager";
+import { buildInstallCommand, executeInstall, isValidPackageName, isValidVersionSpec } from "../lib/package-manager";
 import { fetchAbbreviatedMeta } from "../lib/registry";
 import { useProjects } from "../lib/useProjects";
 
@@ -42,6 +42,8 @@ export function InstallPackageForm({
   const [customVersion, setCustomVersion] = useState<string>("");
   const [exact, setExact] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pkgNameError, setPkgNameError] = useState<string | undefined>();
+  const [customVersionError, setCustomVersionError] = useState<string | undefined>();
 
   const effectiveTarget = useMemo(() => {
     if (target === GLOBAL_TARGET) return GLOBAL_TARGET;
@@ -84,7 +86,15 @@ export function InstallPackageForm({
   async function handleSubmit() {
     const cleanName = pkgName.trim();
     if (!cleanName) {
-      await showToast({ style: Toast.Style.Failure, title: "Package name is required" });
+      setPkgNameError("Package name is required");
+      return;
+    }
+    if (!isValidPackageName(cleanName)) {
+      setPkgNameError("Enter a valid npm package name (e.g. zod or @scope/pkg)");
+      return;
+    }
+    if (customVersion.trim() && !isValidVersionSpec(customVersion.trim())) {
+      setCustomVersionError("Enter a valid version or semver range");
       return;
     }
     if (!isGlobal && !selectedProject) {
@@ -167,7 +177,16 @@ export function InstallPackageForm({
         title="Package Name"
         placeholder="e.g. zod, @tanstack/react-query, typescript"
         value={pkgName}
-        onChange={setPkgName}
+        error={pkgNameError}
+        onChange={(value) => {
+          setPkgNameError(undefined);
+          setPkgName(value);
+        }}
+        onBlur={(event) => {
+          const v = event.target.value?.trim() ?? "";
+          if (!v) setPkgNameError("Package name is required");
+          else if (!isValidPackageName(v)) setPkgNameError("Enter a valid npm package name");
+        }}
       />
 
       <Form.Dropdown id="target" title="Install Target" value={effectiveTarget} onChange={setTarget}>
@@ -215,7 +234,15 @@ export function InstallPackageForm({
         title="Custom Version / Range"
         placeholder="Optional override (e.g. 2.1.0, ^3.0.0, beta)"
         value={customVersion}
-        onChange={setCustomVersion}
+        error={customVersionError}
+        onChange={(value) => {
+          setCustomVersionError(undefined);
+          setCustomVersion(value);
+        }}
+        onBlur={(event) => {
+          const v = event.target.value?.trim() ?? "";
+          if (v && !isValidVersionSpec(v)) setCustomVersionError("Enter a valid version or semver range");
+        }}
       />
 
       <Form.Dropdown

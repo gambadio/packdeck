@@ -1,9 +1,12 @@
-import { environment, getPreferenceValues, LaunchType, showToast, Toast } from "@raycast/api";
+import { environment, getPreferenceValues, LaunchType, showHUD, showToast, Toast } from "@raycast/api";
 import { ExtensionPreferences, ProjectHealthSnapshot } from "../types";
 import { execCommand } from "./env";
 
 function escapeAppleScriptString(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r?\n/g, " ");
+  return value
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/[\r\n]+/g, " ");
 }
 
 export async function sendSystemNotification(title: string, subtitle: string, message: string): Promise<void> {
@@ -26,6 +29,12 @@ export async function notifyOperationResult(options: {
   success: boolean;
   durationMs?: number;
 }): Promise<void> {
+  // Menu bar commands run in the background where Toast API is unavailable; fall back to HUD
+  if (environment.commandMode === "menu-bar") {
+    await showHUD(options.message ? `${options.title} — ${options.message}` : options.title);
+    return;
+  }
+
   await showToast({
     style: options.success ? Toast.Style.Success : Toast.Style.Failure,
     title: options.title,

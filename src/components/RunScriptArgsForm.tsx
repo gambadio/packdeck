@@ -47,11 +47,12 @@ export function RunScriptArgsForm({ project, script }: RunScriptArgsFormProps) {
   const [runMode, setRunMode] = useState<"inline" | "terminal">(script.isLongRunning ? "terminal" : "inline");
 
   const parsedArgs = splitShellArgs(argsInput);
-  const preview = buildRunScriptCommand(project.packageManager, script.name, parsedArgs).display;
+  const builtCmd = buildRunScriptCommand(project.packageManager, script.name, parsedArgs);
+  const preview = builtCmd.display;
 
   async function handleSubmit() {
     if (runMode === "terminal") {
-      const res = await runCommandInTerminal(project.path, preview, prefs.preferredTerminal ?? "Terminal");
+      const res = await runCommandInTerminal(project.path, builtCmd, prefs.preferredTerminal ?? "Terminal");
       await showToast({
         style: res.launched ? Toast.Style.Success : Toast.Style.Failure,
         title: res.launched ? `Launched in ${prefs.preferredTerminal ?? "Terminal"}` : "Failed to launch terminal",

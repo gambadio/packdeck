@@ -191,19 +191,19 @@ export default function ManageProjectsCommand() {
                         title="Check Outdated Packages"
                         icon={Icon.ArrowUpCircle}
                         shortcut={{ modifiers: ["cmd"], key: "u" }}
-                        target={<ProjectOutdatedList project={project} onUpdated={revalidate} />}
+                        target={<ProjectOutdatedList project={project} isNested onUpdated={revalidate} />}
                       />
                       <Action.Push
                         title="Run Security Audit"
                         icon={Icon.Shield}
                         shortcut={{ modifiers: ["cmd", "shift"], key: "a" }}
-                        target={<ProjectAuditList project={project} />}
+                        target={<ProjectAuditList project={project} isNested />}
                       />
                       <Action.Push
                         title="Run Project Scripts"
                         icon={Icon.Terminal}
                         shortcut={Keyboard.Shortcut.Common.Refresh}
-                        target={<ProjectScriptsList project={project} />}
+                        target={<ProjectScriptsList project={project} isNested />}
                       />
                       <Action
                         title="Reinstall All Dependencies"
@@ -224,7 +224,11 @@ export default function ManageProjectsCommand() {
                         icon={Icon.Window}
                         shortcut={{ modifiers: ["cmd"], key: "t" }}
                         onAction={() =>
-                          runCommandInTerminal(project.path, "ls -la", prefs.preferredTerminal ?? "Terminal")
+                          runCommandInTerminal(
+                            project.path,
+                            { bin: "ls", args: ["-la"], display: "ls -la" },
+                            prefs.preferredTerminal ?? "Terminal",
+                          )
                         }
                       />
                       <Action.Open title="Open Package.json" target={project.packageJsonPath} />

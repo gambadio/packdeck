@@ -10,10 +10,10 @@ import { buildInstallCommand, executeInstall } from "./lib/package-manager";
 import { searchNpmPackages } from "./lib/registry";
 import {
   clearRecentSearches,
-  getFavourites,
+  getFavorites,
   getRecentSearches,
   recordRecentSearch,
-  toggleFavourite,
+  toggleFavorite,
 } from "./lib/storage";
 import { useProjects } from "./lib/useProjects";
 import { ExtensionPreferences, NpmSearchResult } from "./types";
@@ -44,7 +44,7 @@ export default function SearchPackagesCommand() {
   } = usePromise(
     async (query: string) => {
       const trimmed = query.trim();
-      if (!trimmed) return [];
+      if (trimmed.length < 2) return [];
       return searchNpmPackages(trimmed, {
         registryUrl: prefs.registryUrl,
         size: 25,
@@ -54,10 +54,10 @@ export default function SearchPackagesCommand() {
     [searchText],
   );
 
-  const { data: favourites, revalidate: revalidateFavs } = usePromise(getFavourites);
+  const { data: favorites, revalidate: revalidateFavs } = usePromise(getFavorites);
   const { data: recentSearches, revalidate: revalidateRecents } = usePromise(getRecentSearches);
 
-  const favNames = useMemo(() => new Set((favourites ?? []).map((f) => f.name)), [favourites]);
+  const favNames = useMemo(() => new Set((favorites ?? []).map((f) => f.name)), [favorites]);
 
   async function rememberSearch(query: string) {
     if (query.trim().length >= 2) {
@@ -96,17 +96,17 @@ export default function SearchPackagesCommand() {
     });
   }
 
-  async function handleToggleFavourite(pkg: {
+  async function handleToggleFavorite(pkg: {
     name: string;
     description: string;
     version: string;
     links?: NpmSearchResult["links"];
   }) {
-    const res = await toggleFavourite(pkg);
+    const res = await toggleFavorite(pkg);
     await revalidateFavs();
     await showToast({
       style: Toast.Style.Success,
-      title: res.isFavourite ? `Added ${pkg.name} to Favourites` : `Removed ${pkg.name} from Favourites`,
+      title: res.isFavorite ? `Added ${pkg.name} to Favorites` : `Removed ${pkg.name} from Favorites`,
     });
   }
 
@@ -232,13 +232,13 @@ export default function SearchPackagesCommand() {
               />
             </ActionPanel.Section>
 
-            <ActionPanel.Section title="Favourites & Copy">
+            <ActionPanel.Section title="Favorites & Copy">
               <Action
-                title={isFav ? "Remove from Favourites" : "Add to Favourites"}
+                title={isFav ? "Remove from Favorites" : "Add to Favorites"}
                 icon={isFav ? Icon.StarDisabled : Icon.Star}
                 shortcut={{ modifiers: ["cmd"], key: "f" }}
                 onAction={() =>
-                  handleToggleFavourite({
+                  handleToggleFavorite({
                     name: pkg.name,
                     description: pkg.description,
                     version: pkg.version,
@@ -261,7 +261,7 @@ export default function SearchPackagesCommand() {
             </ActionPanel.Section>
 
             <ActionPanel.Section title="Links">
-              {pkg.links.npm && <Action.OpenInBrowser title="Open on Npmjs.com" url={pkg.links.npm} />}
+              {pkg.links.npm && <Action.OpenInBrowser title="Open on npm" url={pkg.links.npm} />}
               {pkg.links.repository && <Action.OpenInBrowser title="Open Repository" url={pkg.links.repository} />}
               {pkg.links.homepage && <Action.OpenInBrowser title="Open Homepage" url={pkg.links.homepage} />}
             </ActionPanel.Section>
@@ -271,7 +271,7 @@ export default function SearchPackagesCommand() {
     );
   }
 
-  const hasQuery = searchText.trim().length > 0;
+  const hasQuery = searchText.trim().length >= 2;
 
   return (
     <List
@@ -337,9 +337,9 @@ export default function SearchPackagesCommand() {
         )
       ) : (
         <>
-          {(favourites ?? []).length > 0 && (
-            <List.Section title="Favourites" subtitle={`${favourites?.length} saved`}>
-              {(favourites ?? []).slice(0, 8).map((fav) => (
+          {(favorites ?? []).length > 0 && (
+            <List.Section title="Favorites" subtitle={`${favorites?.length} saved`}>
+              {(favorites ?? []).slice(0, 8).map((fav) => (
                 <List.Item
                   key={`fav-${fav.name}`}
                   icon={{ source: Icon.Star, tintColor: Color.Yellow }}
@@ -370,9 +370,9 @@ export default function SearchPackagesCommand() {
                         onAction={() => setSearchText(fav.name)}
                       />
                       <Action
-                        title="Remove from Favourites"
+                        title="Remove from Favorites"
                         icon={Icon.StarDisabled}
-                        onAction={() => handleToggleFavourite(fav)}
+                        onAction={() => handleToggleFavorite(fav)}
                       />
                     </ActionPanel>
                   }

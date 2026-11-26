@@ -40,7 +40,7 @@ export default function RunScriptsCommand() {
   }
 
   if (!currentProject) {
-    return <List isLoading navigationTitle="Run Project Scripts" />;
+    return <List isLoading />;
   }
 
   const projectDropdown = (

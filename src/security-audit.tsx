@@ -40,7 +40,7 @@ export default function SecurityAuditCommand() {
   }
 
   if (!currentProject) {
-    return <List isLoading navigationTitle="Security Audit" />;
+    return <List isLoading />;
   }
 
   const projectDropdown = (

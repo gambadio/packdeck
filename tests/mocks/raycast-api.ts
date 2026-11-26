@@ -62,6 +62,7 @@ export const LaunchType = {
 
 export const environment = {
   launchType: LaunchType.UserInitiated,
+  commandMode: "view",
 };
 
 export const Toast = {
@@ -74,4 +75,8 @@ export const Toast = {
 
 export async function showToast(): Promise<{ hide: () => Promise<void> }> {
   return { hide: async () => undefined };
+}
+
+export async function showHUD(): Promise<void> {
+  return undefined;
 }

@@ -26,6 +26,21 @@ export interface BuiltCommand {
   display: string;
 }
 
+const VALID_NPM_PACKAGE_NAME = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/i;
+const VALID_VERSION_SPEC = /^[a-zA-Z0-9._^~>=<*+\-|]+$/;
+
+export function isValidPackageName(name: string): boolean {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > 214 || trimmed.startsWith("-")) return false;
+  return VALID_NPM_PACKAGE_NAME.test(trimmed);
+}
+
+export function isValidVersionSpec(version: string): boolean {
+  const trimmed = version.trim();
+  if (!trimmed || trimmed.length > 64 || trimmed.startsWith("-")) return false;
+  return VALID_VERSION_SPEC.test(trimmed);
+}
+
 export function formatCommandDisplay(bin: string, args: string[]): string {
   const escapedArgs = args.map((a) => (/\s/.test(a) ? `"${a}"` : a));
   return [bin, ...escapedArgs].join(" ");
@@ -267,6 +282,27 @@ export async function executeInstall(params: {
   exact?: boolean;
   additionalPath?: string;
 }): Promise<OperationOutcome> {
+  if (!isValidPackageName(params.packageName)) {
+    return {
+      success: false,
+      command: `${params.pm} install`,
+      durationMs: 0,
+      stdout: "",
+      stderr: "",
+      errorMessage: `Invalid package name "${params.packageName}".`,
+    };
+  }
+  if (params.version && !isValidVersionSpec(params.version)) {
+    return {
+      success: false,
+      command: `${params.pm} install`,
+      durationMs: 0,
+      stdout: "",
+      stderr: "",
+      errorMessage: `Invalid version specifier "${params.version}".`,
+    };
+  }
+
   const spec =
     params.version && params.version !== "latest" ? `${params.packageName}@${params.version}` : params.packageName;
   const cmd = buildInstallCommand(params.pm, spec, {
@@ -293,6 +329,7 @@ export async function executeInstall(params: {
     isGlobal: Boolean(params.isGlobal),
     packageManager: params.pm,
     command: cmd.display,
+    args: cmd.args,
     success,
     durationMs: res.durationMs,
     errorMessage,
@@ -334,6 +371,7 @@ export async function executeUninstall(params: {
     isGlobal: Boolean(params.isGlobal),
     packageManager: params.pm,
     command: cmd.display,
+    args: cmd.args,
     success,
     durationMs: res.durationMs,
     errorMessage,
@@ -380,6 +418,7 @@ export async function executeUpdate(params: {
     isGlobal: Boolean(params.isGlobal),
     packageManager: params.pm,
     command: cmd.display,
+    args: cmd.args,
     success,
     durationMs: res.durationMs,
     errorMessage,
@@ -425,6 +464,7 @@ export async function executeReinstall(params: {
     isGlobal: Boolean(params.isGlobal),
     packageManager: params.pm,
     command: cmd.display,
+    args: cmd.args,
     success,
     durationMs: res.durationMs,
     errorMessage,
@@ -466,6 +506,7 @@ export async function executeProjectScript(params: {
     isGlobal: false,
     packageManager: params.project.packageManager,
     command: cmd.display,
+    args: cmd.args,
     success: res.exitCode === 0,
     durationMs: res.durationMs,
     errorMessage: res.exitCode === 0 ? undefined : summarizeError(res),
@@ -520,6 +561,7 @@ export async function executeAuditFix(params: {
     isGlobal: false,
     packageManager: params.project.packageManager,
     command: cmd.display,
+    args: cmd.args,
     success,
     durationMs: res.durationMs,
     errorMessage,

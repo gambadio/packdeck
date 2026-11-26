@@ -72,7 +72,7 @@ export function ScriptOutputView({
   }, []);
 
   async function launchInTerminal() {
-    const res = await runCommandInTerminal(project.path, builtCmd.display, prefs.preferredTerminal ?? "Terminal");
+    const res = await runCommandInTerminal(project.path, builtCmd, prefs.preferredTerminal ?? "Terminal");
     await showToast({
       style: res.launched ? Toast.Style.Success : Toast.Style.Failure,
       title: res.launched ? `Launched in ${prefs.preferredTerminal ?? "Terminal"}` : "Failed to launch terminal",

@@ -1,11 +1,12 @@
 import { LocalStorage } from "@raycast/api";
-import { FavouritePackage, HistoryEntry, PackageManagerName, ProjectHealthSnapshot } from "../types";
+import { FavoritePackage, HistoryEntry, PackageManagerName, ProjectHealthSnapshot } from "../types";
 
 const KEYS = {
   ACTIVE_PROJECT: "packdeck:activeProject",
   CUSTOM_PROJECTS: "packdeck:customProjects",
   PINNED_PROJECTS: "packdeck:pinnedProjects",
-  FAVOURITES: "packdeck:favourites",
+  FAVORITES: "packdeck:favorites",
+  LEGACY_FAVOURITES: "packdeck:favourites",
   HISTORY: "packdeck:history",
   RECENT_SEARCHES: "packdeck:recentSearches",
   RECENT_SCRIPTS: "packdeck:recentScripts",
@@ -72,36 +73,49 @@ export async function togglePinnedProject(projectPath: string): Promise<{ pinned
   return { pinned: !isPinned, list: updated };
 }
 
-// Favourites
-export async function getFavourites(): Promise<FavouritePackage[]> {
-  return readJson<FavouritePackage[]>(KEYS.FAVOURITES, []);
-}
-
-export async function addFavourite(pkg: Omit<FavouritePackage, "addedAt">): Promise<FavouritePackage[]> {
-  const existing = await getFavourites();
-  const filtered = existing.filter((item) => item.name !== pkg.name);
-  const updated: FavouritePackage[] = [{ ...pkg, addedAt: Date.now() }, ...filtered];
-  await writeJson(KEYS.FAVOURITES, updated);
-  return updated;
-}
-
-export async function removeFavourite(packageName: string): Promise<FavouritePackage[]> {
-  const existing = await getFavourites();
-  const updated = existing.filter((item) => item.name !== packageName);
-  await writeJson(KEYS.FAVOURITES, updated);
-  return updated;
-}
-
-export async function toggleFavourite(
-  pkg: Omit<FavouritePackage, "addedAt">,
-): Promise<{ isFavourite: boolean; favourites: FavouritePackage[] }> {
-  const existing = await getFavourites();
-  if (existing.some((item) => item.name === pkg.name)) {
-    const favourites = await removeFavourite(pkg.name);
-    return { isFavourite: false, favourites };
+// Favorites (migrates legacy key seamlessly if present)
+export async function getFavorites(): Promise<FavoritePackage[]> {
+  const raw = await LocalStorage.getItem<string>(KEYS.FAVORITES);
+  if (raw) {
+    try {
+      return JSON.parse(raw) as FavoritePackage[];
+    } catch {
+      return [];
+    }
   }
-  const favourites = await addFavourite(pkg);
-  return { isFavourite: true, favourites };
+  const legacy = await readJson<FavoritePackage[]>(KEYS.LEGACY_FAVOURITES, []);
+  if (legacy.length > 0) {
+    await writeJson(KEYS.FAVORITES, legacy);
+    await LocalStorage.removeItem(KEYS.LEGACY_FAVOURITES);
+  }
+  return legacy;
+}
+
+export async function addFavorite(pkg: Omit<FavoritePackage, "addedAt">): Promise<FavoritePackage[]> {
+  const existing = await getFavorites();
+  const filtered = existing.filter((item) => item.name !== pkg.name);
+  const updated: FavoritePackage[] = [{ ...pkg, addedAt: Date.now() }, ...filtered];
+  await writeJson(KEYS.FAVORITES, updated);
+  return updated;
+}
+
+export async function removeFavorite(packageName: string): Promise<FavoritePackage[]> {
+  const existing = await getFavorites();
+  const updated = existing.filter((item) => item.name !== packageName);
+  await writeJson(KEYS.FAVORITES, updated);
+  return updated;
+}
+
+export async function toggleFavorite(
+  pkg: Omit<FavoritePackage, "addedAt">,
+): Promise<{ isFavorite: boolean; favorites: FavoritePackage[] }> {
+  const existing = await getFavorites();
+  if (existing.some((item) => item.name === pkg.name)) {
+    const favorites = await removeFavorite(pkg.name);
+    return { isFavorite: false, favorites };
+  }
+  const favorites = await addFavorite(pkg);
+  return { isFavorite: true, favorites };
 }
 
 // Command History

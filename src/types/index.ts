@@ -193,7 +193,7 @@ export interface GlobalPackage {
   homepage?: string;
 }
 
-export interface FavouritePackage {
+export interface FavoritePackage {
   name: string;
   description: string;
   version: string;
@@ -214,6 +214,7 @@ export interface HistoryEntry {
   isGlobal: boolean;
   packageManager: PackageManagerName;
   command: string;
+  args?: string[];
   success: boolean;
   durationMs: number;
   errorMessage?: string;

@@ -15,8 +15,16 @@ describe("npm registry client", () => {
   it("normalizes registry URLs and encodes scoped package names", () => {
     expect(normalizeRegistryUrl("https://registry.npmjs.org///")).toBe("https://registry.npmjs.org");
     expect(normalizeRegistryUrl("")).toBe("https://registry.npmjs.org");
+    expect(normalizeRegistryUrl("file:///etc/passwd")).toBe("https://registry.npmjs.org");
+    expect(normalizeRegistryUrl("not-a-url")).toBe("https://registry.npmjs.org");
     expect(encodePackageName("lodash")).toBe("lodash");
     expect(encodePackageName("@tanstack/react-query")).toBe("@tanstack%2Freact-query");
+  });
+
+  it("skips 1-character queries that trigger npm search HTTP 400", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    expect(await searchNpmPackages("z")).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("searches npm registry and merges weekly downloads", async () => {

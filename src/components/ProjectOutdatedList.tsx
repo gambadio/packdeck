@@ -23,10 +23,16 @@ import { PackageDetailView } from "./PackageDetailView";
 interface ProjectOutdatedListProps {
   project: LocalProject;
   searchBarAccessory?: List.Props["searchBarAccessory"];
+  isNested?: boolean;
   onUpdated?: () => unknown;
 }
 
-export function ProjectOutdatedList({ project, searchBarAccessory, onUpdated }: ProjectOutdatedListProps) {
+export function ProjectOutdatedList({
+  project,
+  searchBarAccessory,
+  isNested = false,
+  onUpdated,
+}: ProjectOutdatedListProps) {
   const prefs = getPreferenceValues<ExtensionPreferences>();
   const [bumpFilter, setBumpFilter] = useState<"all" | SemverBump>("all");
 
@@ -162,7 +168,7 @@ export function ProjectOutdatedList({ project, searchBarAccessory, onUpdated }: 
   return (
     <List
       isLoading={isLoading}
-      navigationTitle={`Outdated — ${project.name}`}
+      navigationTitle={isNested ? `Outdated — ${project.name}` : undefined}
       searchBarPlaceholder={`Filter outdated packages in ${project.name}...`}
       searchBarAccessory={searchBarAccessory ?? defaultDropdown}
     >
@@ -245,10 +251,7 @@ export function ProjectOutdatedList({ project, searchBarAccessory, onUpdated }: 
                           <PackageDetailView packageName={pkg.name} activeProject={project} onMutated={revalidate} />
                         }
                       />
-                      <Action.OpenInBrowser
-                        title="Open on Npmjs.com"
-                        url={`https://www.npmjs.com/package/${pkg.name}`}
-                      />
+                      <Action.OpenInBrowser title="Open on npm" url={`https://www.npmjs.com/package/${pkg.name}`} />
                       <Action
                         title="Refresh Outdated Check"
                         icon={Icon.ArrowClockwise}

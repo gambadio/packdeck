@@ -1,10 +1,10 @@
 {
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "name": "packdeck",
-  "title": "Packdeck",
-  "description": "Keyboard-first npm, Yarn, pnpm, and Bun package manager for Raycast. Search packages, manage projects, update dependencies, audit vulnerabilities, and run scripts.",
+  "title": "Packdeck - npm Package Manager",
+  "description": "Search, install, update, and audit npm, Yarn, pnpm, and Bun packages, manage local projects, and run package.json scripts.",
   "icon": "extension-icon.png",
-  "author": "gambadio",
+  "author": "ricardo_kupper",
   "platforms": [
     "macOS"
   ],
@@ -12,11 +12,17 @@
     "Developer Tools",
     "Productivity"
   ],
+  "keywords": [
+    "npm",
+    "yarn",
+    "pnpm",
+    "bun",
+    "package-manager",
+    "javascript",
+    "typescript",
+    "node"
+  ],
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/gambadio/packdeck.git"
-  },
   "commands": [
     {
       "name": "search-packages",
@@ -55,7 +61,7 @@
       "name": "outdated-packages",
       "title": "Check Outdated Packages",
       "subtitle": "Packdeck",
-      "description": "Detect outdated dependencies across projects or global packages and perform individual or bulk updates",
+      "description": "Detect outdated dependencies across projects and perform individual or bulk updates",
       "keywords": [
         "outdated",
         "update",
@@ -112,13 +118,13 @@
       "mode": "view"
     },
     {
-      "name": "favourites-and-history",
-      "title": "Favourites & History",
+      "name": "favorites-and-history",
+      "title": "Favorites & History",
       "subtitle": "Packdeck",
       "description": "Access bookmarked packages and replay previous installation and management commands",
       "keywords": [
-        "favourites",
         "favorites",
+        "favourites",
         "bookmarks",
         "history",
         "recent"

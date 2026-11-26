@@ -6,6 +6,7 @@ import {
   confirmAlert,
   getPreferenceValues,
   Icon,
+  Keyboard,
   List,
   showToast,
   Toast,
@@ -21,39 +22,45 @@ import { notifyOperationResult } from "./lib/notifications";
 import { buildInstallCommand, executeInstall } from "./lib/package-manager";
 import {
   clearHistory,
-  getFavourites,
+  getFavorites,
   getHistory,
   recordHistory,
-  removeFavourite,
+  removeFavorite,
   removeHistoryEntry,
 } from "./lib/storage";
 import { runCommandInTerminal } from "./lib/terminal";
 import { useProjects } from "./lib/useProjects";
-import { ExtensionPreferences, FavouritePackage, HistoryEntry } from "./types";
+import { ExtensionPreferences, FavoritePackage, HistoryEntry, PackageManagerName } from "./types";
 
-type SectionFilter = "all" | "favourites" | "history";
+type SectionFilter = "all" | "favorites" | "history";
 
-function splitCommandTokens(command: string): { bin: string; args: string[] } {
-  const parts = command.match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
+const ALLOWED_BINS = new Set<PackageManagerName>(["npm", "pnpm", "yarn", "bun"]);
+
+function resolveHistoryInvocation(entry: HistoryEntry): { bin: PackageManagerName; args: string[] } {
+  const bin: PackageManagerName = ALLOWED_BINS.has(entry.packageManager) ? entry.packageManager : "npm";
+  if (Array.isArray(entry.args) && entry.args.length > 0) {
+    return { bin, args: entry.args };
+  }
+  const parts = entry.command.match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
   const cleaned = parts.map((p) => p.replace(/^"|"$/g, ""));
-  return { bin: cleaned[0] ?? "npm", args: cleaned.slice(1) };
+  return { bin, args: cleaned.slice(1) };
 }
 
-export default function FavouritesAndHistoryCommand() {
+export default function FavoritesAndHistoryCommand() {
   const prefs = getPreferenceValues<ExtensionPreferences>();
   const [filter, setFilter] = useState<SectionFilter>("all");
   const { activeProject } = useProjects();
 
-  const { data: favourites, isLoading: loadingFavs, revalidate: revalidateFavs } = usePromise(getFavourites);
+  const { data: favorites, isLoading: loadingFavs, revalidate: revalidateFavs } = usePromise(getFavorites);
   const { data: history, isLoading: loadingHist, revalidate: revalidateHist } = usePromise(getHistory);
 
-  const favList = favourites ?? [];
+  const favList = favorites ?? [];
   const histList = history ?? [];
 
-  const showFavs = filter === "all" || filter === "favourites";
+  const showFavs = filter === "all" || filter === "favorites";
   const showHist = filter === "all" || filter === "history";
 
-  async function handleQuickInstallFavourite(fav: FavouritePackage, isGlobal: boolean) {
+  async function handleQuickInstallFavorite(fav: FavoritePackage, isGlobal: boolean) {
     if (!isGlobal && !activeProject) {
       await showToast({ style: Toast.Style.Failure, title: "No active project selected" });
       return;
@@ -92,10 +99,10 @@ export default function FavouritesAndHistoryCommand() {
     await revalidateHist();
   }
 
-  async function handleRemoveFavourite(name: string) {
-    await removeFavourite(name);
+  async function handleRemoveFavorite(name: string) {
+    await removeFavorite(name);
     await revalidateFavs();
-    await showToast({ style: Toast.Style.Success, title: `Removed ${name} from Favourites` });
+    await showToast({ style: Toast.Style.Success, title: `Removed ${name} from Favorites` });
   }
 
   async function handleReplayHistory(entry: HistoryEntry) {
@@ -108,7 +115,7 @@ export default function FavouritesAndHistoryCommand() {
     });
     if (!ok) return;
 
-    const { bin, args } = splitCommandTokens(entry.command);
+    const { bin, args } = resolveHistoryInvocation(entry);
     const toast = await showToast({
       style: Toast.Style.Animated,
       title: `Re-running ${entry.command}...`,
@@ -127,8 +134,9 @@ export default function FavouritesAndHistoryCommand() {
       projectPath: entry.projectPath,
       projectName: entry.projectName,
       isGlobal: entry.isGlobal,
-      packageManager: entry.packageManager,
+      packageManager: bin,
       command: entry.command,
+      args,
       success: res.exitCode === 0,
       durationMs: res.durationMs,
       errorMessage: res.exitCode === 0 ? undefined : res.stderr.trim().slice(0, 200),
@@ -136,7 +144,7 @@ export default function FavouritesAndHistoryCommand() {
 
     await toast.hide();
     await notifyOperationResult({
-      title: res.exitCode === 0 ? `Re-ran ${entry.command}` : `Command failed`,
+      title: res.exitCode === 0 ? `Re-ran ${entry.command}` : "Command failed",
       message: res.exitCode === 0 ? formatDuration(res.durationMs) : res.stderr.trim().slice(0, 160),
       success: res.exitCode === 0,
       durationMs: res.durationMs,
@@ -163,11 +171,11 @@ export default function FavouritesAndHistoryCommand() {
   return (
     <List
       isLoading={loadingFavs || loadingHist}
-      searchBarPlaceholder="Search favourites and command history..."
+      searchBarPlaceholder="Search favorites and command history..."
       searchBarAccessory={
         <List.Dropdown tooltip="View Filter" value={filter} onChange={(v) => setFilter(v as SectionFilter)}>
           <List.Dropdown.Item title={`All (${favList.length + histList.length})`} value="all" />
-          <List.Dropdown.Item title={`Favourites (${favList.length})`} value="favourites" icon={Icon.Star} />
+          <List.Dropdown.Item title={`Favorites (${favList.length})`} value="favorites" icon={Icon.Star} />
           <List.Dropdown.Item title={`Command History (${histList.length})`} value="history" icon={Icon.Clock} />
         </List.Dropdown>
       }
@@ -175,13 +183,13 @@ export default function FavouritesAndHistoryCommand() {
       {!loadingFavs && !loadingHist && isEmpty ? (
         <List.EmptyView
           icon={Icon.Star}
-          title="No Favourites or History Yet"
+          title="No Favorites or History Yet"
           description="Bookmark packages with ⌘F while searching or run package installations to populate your history."
         />
       ) : (
         <>
           {showFavs && favList.length > 0 && (
-            <List.Section title="Favourite Packages" subtitle={`${favList.length} bookmarked`}>
+            <List.Section title="Favorite Packages" subtitle={`${favList.length} bookmarked`}>
               {favList.map((fav) => (
                 <List.Item
                   key={`fav-${fav.name}`}
@@ -211,14 +219,14 @@ export default function FavouritesAndHistoryCommand() {
                             title={`Quick Install to ${activeProject.name}`}
                             icon={Icon.Plus}
                             shortcut={{ modifiers: ["cmd"], key: "i" }}
-                            onAction={() => handleQuickInstallFavourite(fav, false)}
+                            onAction={() => handleQuickInstallFavorite(fav, false)}
                           />
                         )}
                         <Action
                           title="Install Globally"
                           icon={Icon.Globe}
                           shortcut={{ modifiers: ["cmd", "opt"], key: "i" }}
-                          onAction={() => handleQuickInstallFavourite(fav, true)}
+                          onAction={() => handleQuickInstallFavorite(fav, true)}
                         />
                       </ActionPanel.Section>
 
@@ -228,15 +236,15 @@ export default function FavouritesAndHistoryCommand() {
                           content={buildInstallCommand(activeProject?.packageManager ?? "npm", fav.name).display}
                         />
                         <Action.OpenInBrowser
-                          title="Open on Npmjs.com"
+                          title="Open on npm"
                           url={fav.links?.npm ?? `https://www.npmjs.com/package/${fav.name}`}
                         />
                         <Action
-                          title="Remove from Favourites"
+                          title="Remove from Favorites"
                           icon={Icon.Trash}
                           style={Action.Style.Destructive}
-                          shortcut={{ modifiers: ["ctrl"], key: "x" }}
-                          onAction={() => handleRemoveFavourite(fav.name)}
+                          shortcut={Keyboard.Shortcut.Common.Remove}
+                          onAction={() => handleRemoveFavorite(fav.name)}
                         />
                       </ActionPanel.Section>
                     </ActionPanel>
@@ -251,6 +259,7 @@ export default function FavouritesAndHistoryCommand() {
               {histList.map((entry) => {
                 const pmMeta = PACKAGE_MANAGER_META[entry.packageManager];
                 const scopeLabel = entry.isGlobal ? "Global" : (entry.projectName ?? "Project");
+                const invocation = resolveHistoryInvocation(entry);
 
                 return (
                   <List.Item
@@ -278,7 +287,7 @@ export default function FavouritesAndHistoryCommand() {
                           <Action.CopyToClipboard
                             title="Copy Command"
                             content={entry.command}
-                            shortcut={{ modifiers: ["cmd"], key: "c" }}
+                            shortcut={Keyboard.Shortcut.Common.Copy}
                           />
                           {entry.projectPath && (
                             <Action
@@ -288,7 +297,7 @@ export default function FavouritesAndHistoryCommand() {
                               onAction={() =>
                                 runCommandInTerminal(
                                   entry.projectPath!,
-                                  entry.command,
+                                  { bin: invocation.bin, args: invocation.args, display: entry.command },
                                   prefs.preferredTerminal ?? "Terminal",
                                 )
                               }
@@ -310,7 +319,7 @@ export default function FavouritesAndHistoryCommand() {
                             title="Remove Entry"
                             icon={Icon.Trash}
                             style={Action.Style.Destructive}
-                            shortcut={{ modifiers: ["ctrl"], key: "x" }}
+                            shortcut={Keyboard.Shortcut.Common.Remove}
                             onAction={async () => {
                               await removeHistoryEntry(entry.id);
                               await revalidateHist();

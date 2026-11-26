@@ -6,6 +6,7 @@ import {
   MenuBarExtra,
   openCommandPreferences,
   openExtensionPreferences,
+  showHUD,
   Keyboard,
 } from "@raycast/api";
 import { useCachedPromise } from "@raycast/utils";
@@ -93,7 +94,9 @@ export default function MenuBarStatusCommand() {
     data: snapshots,
     isLoading,
     revalidate,
-  } = useCachedPromise(async () => collectHealthSnapshots(prefs), [], { keepPreviousData: true });
+  } = useCachedPromise(async () => collectHealthSnapshots(prefs), [], {
+    keepPreviousData: true,
+  });
 
   const list = snapshots ?? [];
   const totalOutdated = list.reduce((sum, s) => sum + s.outdatedCount, 0);
@@ -112,9 +115,17 @@ export default function MenuBarStatusCommand() {
       ? "Packdeck — No watched projects"
       : `Packdeck — ${totalOutdated} outdated, ${totalVulns} vulnerabilities across ${list.length} project(s)`;
 
+  async function safeLaunch(commandName: string) {
+    try {
+      await launchCommand({ name: commandName, type: LaunchType.UserInitiated });
+    } catch {
+      await showHUD(`Could not open ${commandName}`);
+    }
+  }
+
   async function openProjectCommand(projectPath: string, commandName: string) {
     await setActiveProjectPath(projectPath);
-    await launchCommand({ name: commandName, type: LaunchType.UserInitiated });
+    await safeLaunch(commandName);
   }
 
   return (
@@ -134,7 +145,7 @@ export default function MenuBarStatusCommand() {
           <MenuBarExtra.Item
             title="No Projects Discovered Yet"
             icon={Icon.Folder}
-            onAction={() => launchCommand({ name: "manage-projects", type: LaunchType.UserInitiated })}
+            onAction={() => safeLaunch("manage-projects")}
           />
         ) : (
           list.map((snap) => {
@@ -189,29 +200,29 @@ export default function MenuBarStatusCommand() {
           title="Search npm Packages"
           icon={Icon.MagnifyingGlass}
           shortcut={Keyboard.Shortcut.Common.Save}
-          onAction={() => launchCommand({ name: "search-packages", type: LaunchType.UserInitiated })}
+          onAction={() => safeLaunch("search-packages")}
         />
         <MenuBarExtra.Item
           title="Manage Projects"
           icon={Icon.Folder}
           shortcut={{ modifiers: ["cmd"], key: "m" }}
-          onAction={() => launchCommand({ name: "manage-projects", type: LaunchType.UserInitiated })}
+          onAction={() => safeLaunch("manage-projects")}
         />
         <MenuBarExtra.Item
           title="Manage Global Packages"
           icon={Icon.Globe}
-          onAction={() => launchCommand({ name: "global-packages", type: LaunchType.UserInitiated })}
+          onAction={() => safeLaunch("global-packages")}
         />
         <MenuBarExtra.Item
-          title="Favourites & History"
+          title="Favorites & History"
           icon={Icon.Star}
-          onAction={() => launchCommand({ name: "favourites-and-history", type: LaunchType.UserInitiated })}
+          onAction={() => safeLaunch("favorites-and-history")}
         />
       </MenuBarExtra.Section>
 
       <MenuBarExtra.Section>
         <MenuBarExtra.Item
-          title={lastChecked ? `Refresh Now (Checked ${formatRelativeTime(lastChecked)})` : "Refresh Now"}
+          title={lastChecked ? `Refresh Now (${formatRelativeTime(lastChecked)})` : "Refresh Now"}
           icon={Icon.ArrowClockwise}
           shortcut={Keyboard.Shortcut.Common.Refresh}
           onAction={() => revalidate()}

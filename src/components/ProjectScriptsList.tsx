@@ -12,9 +12,10 @@ import { ScriptOutputView } from "./ScriptOutputView";
 interface ProjectScriptsListProps {
   project: LocalProject;
   searchBarAccessory?: List.Props["searchBarAccessory"];
+  isNested?: boolean;
 }
 
-export function ProjectScriptsList({ project, searchBarAccessory }: ProjectScriptsListProps) {
+export function ProjectScriptsList({ project, searchBarAccessory, isNested = false }: ProjectScriptsListProps) {
   const prefs = getPreferenceValues<ExtensionPreferences>();
   const terminal = prefs.preferredTerminal ?? "Terminal";
 
@@ -35,7 +36,7 @@ export function ProjectScriptsList({ project, searchBarAccessory }: ProjectScrip
 
   async function launchInTerminal(script: ProjectScript) {
     const cmd = buildRunScriptCommand(project.packageManager, script.name);
-    const res = await runCommandInTerminal(project.path, cmd.display, terminal);
+    const res = await runCommandInTerminal(project.path, cmd, terminal);
     if (res.launched) {
       await recordRecentScript(project.path, script.name, project.packageManager);
       await revalidateRecents();
@@ -122,7 +123,7 @@ export function ProjectScriptsList({ project, searchBarAccessory }: ProjectScrip
 
   return (
     <List
-      navigationTitle={`Scripts — ${project.name}`}
+      navigationTitle={isNested ? `Scripts — ${project.name}` : undefined}
       searchBarPlaceholder={`Search scripts in ${project.name} (${PACKAGE_MANAGER_META[project.packageManager].label})...`}
       searchBarAccessory={searchBarAccessory}
     >

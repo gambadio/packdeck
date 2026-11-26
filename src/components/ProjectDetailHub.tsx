@@ -25,7 +25,7 @@ import {
   executeUpdate,
 } from "../lib/package-manager";
 import { readProjectAt } from "../lib/projects";
-import { getFavourites, toggleFavourite } from "../lib/storage";
+import { getFavorites, toggleFavorite } from "../lib/storage";
 import { runCommandInTerminal } from "../lib/terminal";
 import { InstallPackageForm } from "./InstallPackageForm";
 import { PackageDetailView } from "./PackageDetailView";
@@ -54,8 +54,8 @@ export function ProjectDetailHub({ project: initialProject, onProjectChanged }: 
     );
   }, [initialProject, prefs.defaultPackageManager, refreshTick]);
 
-  const { data: favourites, revalidate: revalidateFavs } = usePromise(getFavourites);
-  const favNames = useMemo(() => new Set((favourites ?? []).map((f) => f.name)), [favourites]);
+  const { data: favorites, revalidate: revalidateFavs } = usePromise(getFavorites);
+  const favNames = useMemo(() => new Set((favorites ?? []).map((f) => f.name)), [favorites]);
 
   async function refreshProject() {
     setRefreshTick((t) => t + 1);
@@ -235,7 +235,7 @@ export function ProjectDetailHub({ project: initialProject, onProjectChanged }: 
   }
 
   async function handleToggleFav(dep: ProjectDependency) {
-    const res = await toggleFavourite({
+    const res = await toggleFavorite({
       name: dep.name,
       description: "",
       version: dep.installedVersion ?? dep.declaredRange,
@@ -244,7 +244,7 @@ export function ProjectDetailHub({ project: initialProject, onProjectChanged }: 
     await revalidateFavs();
     await showToast({
       style: Toast.Style.Success,
-      title: res.isFavourite ? `Added ${dep.name} to Favourites` : `Removed ${dep.name} from Favourites`,
+      title: res.isFavorite ? `Added ${dep.name} to Favorites` : `Removed ${dep.name} from Favorites`,
     });
   }
 
@@ -304,7 +304,7 @@ export function ProjectDetailHub({ project: initialProject, onProjectChanged }: 
               <Action.Push
                 title="Check Outdated Packages"
                 icon={Icon.ArrowUpCircle}
-                target={<ProjectOutdatedList project={project} onUpdated={refreshProject} />}
+                target={<ProjectOutdatedList project={project} isNested onUpdated={refreshProject} />}
               />
             </ActionPanel>
           }
@@ -318,7 +318,7 @@ export function ProjectDetailHub({ project: initialProject, onProjectChanged }: 
               <Action.Push
                 title="Run Security Audit"
                 icon={Icon.Shield}
-                target={<ProjectAuditList project={project} />}
+                target={<ProjectAuditList project={project} isNested />}
               />
             </ActionPanel>
           }
@@ -333,12 +333,14 @@ export function ProjectDetailHub({ project: initialProject, onProjectChanged }: 
               <Action.Push
                 title="Open Script Runner"
                 icon={Icon.Terminal}
-                target={<ProjectScriptsList project={project} />}
+                target={<ProjectScriptsList project={project} isNested />}
               />
               <Action
                 title={`Open Project in ${prefs.preferredTerminal ?? "Terminal"}`}
                 icon={Icon.Window}
-                onAction={() => runCommandInTerminal(project.path, "pwd", prefs.preferredTerminal ?? "Terminal")}
+                onAction={() =>
+                  runCommandInTerminal(project.path, { bin: "pwd", args: [] }, prefs.preferredTerminal ?? "Terminal")
+                }
               />
             </ActionPanel>
           }
@@ -377,7 +379,7 @@ export function ProjectDetailHub({ project: initialProject, onProjectChanged }: 
               title={dep.name}
               subtitle={dep.declaredRange}
               accessories={[
-                ...(isFav ? [{ icon: { source: Icon.Star, tintColor: Color.Yellow }, tooltip: "Favourite" }] : []),
+                ...(isFav ? [{ icon: { source: Icon.Star, tintColor: Color.Yellow }, tooltip: "Favorite" }] : []),
                 {
                   text: dep.installedVersion ? `installed ${dep.installedVersion}` : "not installed",
                   tooltip: dep.installedVersion
@@ -448,9 +450,9 @@ export function ProjectDetailHub({ project: initialProject, onProjectChanged }: 
                     />
                   </ActionPanel.Section>
 
-                  <ActionPanel.Section title="Favourites & Links">
+                  <ActionPanel.Section title="Favorites & Links">
                     <Action
-                      title={isFav ? "Remove from Favourites" : "Add to Favourites"}
+                      title={isFav ? "Remove from Favorites" : "Add to Favorites"}
                       icon={isFav ? Icon.StarDisabled : Icon.Star}
                       shortcut={{ modifiers: ["cmd"], key: "f" }}
                       onAction={() => handleToggleFav(dep)}
@@ -463,7 +465,7 @@ export function ProjectDetailHub({ project: initialProject, onProjectChanged }: 
                         }).display
                       }
                     />
-                    <Action.OpenInBrowser title="Open on Npmjs.com" url={`https://www.npmjs.com/package/${dep.name}`} />
+                    <Action.OpenInBrowser title="Open on npm" url={`https://www.npmjs.com/package/${dep.name}`} />
                   </ActionPanel.Section>
                 </ActionPanel>
               }

@@ -40,7 +40,7 @@ export default function OutdatedPackagesCommand() {
   }
 
   if (!currentProject) {
-    return <List isLoading navigationTitle="Outdated Packages" />;
+    return <List isLoading />;
   }
 
   const projectDropdown = (

@@ -25,11 +25,8 @@ jobs:
       - name: Run unit tests
         run: npm test
 
-      - name: Run ESLint
-        run: npx eslint src
-
-      - name: Check formatting
-        run: npx prettier --check "src/**/*.{ts,tsx}"
+      - name: Run Raycast lint (manifest, icons, metadata, ESLint, Prettier)
+        run: npm run lint
 
       - name: Build Raycast extension & typecheck
         run: npm run build

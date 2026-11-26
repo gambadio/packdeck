@@ -1,10 +1,17 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { resolveProjectHealthSnapshot } from "../src/lib/notifications";
 import {
   buildAuditFixCommand,
   buildInstallCommand,
+  buildReinstallCommand,
   buildRunScriptCommand,
   buildUninstallCommand,
   buildUpdateCommand,
+  collectInstalledNodeModulesPackages,
+  hasExplicitVersion,
   isValidPackageName,
   isValidVersionSpec,
   parseNpmAuditJson,
@@ -52,6 +59,33 @@ describe("package-manager command builders", () => {
     expect(buildAuditFixCommand("npm", true)?.display).toBe("npm audit fix --force");
     expect(buildAuditFixCommand("pnpm", false)?.display).toBe("pnpm audit --fix");
     expect(buildAuditFixCommand("bun", false)).toBeNull();
+  });
+
+  it("handles scoped versioned packages, Yarn Berry updates, and pinned reinstalls", () => {
+    expect(hasExplicitVersion("@scope/pkg")).toBe(false);
+    expect(hasExplicitVersion("@scope/pkg@2.0.0")).toBe(true);
+    expect(hasExplicitVersion("lodash@4.17.21")).toBe(true);
+    expect(hasExplicitVersion("lodash")).toBe(false);
+
+    expect(buildUpdateCommand("npm", ["@scope/pkg@2.0.0"], { latest: true }).display).toBe(
+      "npm install @scope/pkg@2.0.0",
+    );
+    expect(buildUpdateCommand("npm", ["@scope/pkg"], { latest: true }).display).toBe("npm install @scope/pkg@latest");
+    expect(buildUpdateCommand("pnpm", ["@types/node@22.0.0"], { latest: true }).display).toBe(
+      "pnpm add @types/node@22.0.0",
+    );
+
+    // Yarn Berry (>= 2) uses `yarn up -R` to stay within declared ranges instead of Classic `yarn upgrade`
+    expect(buildUpdateCommand("yarn", ["react"], { latest: false, yarnMajor: 4 }).display).toBe("yarn up -R react");
+    expect(buildUpdateCommand("yarn", [], { latest: false, yarnMajor: 4 }).display).toBe("yarn up -R * @*/*");
+    expect(buildUpdateCommand("yarn", ["react"], { latest: false, yarnMajor: 1 }).display).toBe("yarn upgrade react");
+
+    // Reinstall preserves declared version specs instead of silently upgrading to latest
+    expect(buildReinstallCommand("pnpm", "zod", { versionSpec: "^3.23.0" }).display).toBe("pnpm add zod@^3.23.0");
+    expect(buildReinstallCommand("npm", "zod", { versionSpec: "3.23.8", exact: true }).display).toBe(
+      "npm install --save-exact zod@3.23.8",
+    );
+    expect(buildReinstallCommand("pnpm", "foo", { versionSpec: ">=1.0.0 <2.0.0" }).display).toBe("pnpm install");
   });
 
   it("validates package names and version specs against flag injection", () => {
@@ -140,22 +174,30 @@ describe("outdated and audit JSON parsers", () => {
     expect(parsed?.[1].packageName).toBe("semver");
   });
 
-  it("parses yarn audit ndjson advisories", () => {
-    const ndjson = JSON.stringify({
-      type: "auditAdvisory",
-      data: {
-        advisory: {
-          id: 999,
-          module_name: "tar",
-          title: "Arbitrary File Overwrite",
-          severity: "high",
-          vulnerable_versions: "<6.2.1",
-          patched_versions: ">=6.2.1",
-          url: "https://github.com/advisories/GHSA-1234",
-          cves: ["CVE-2024-0001"],
+  it("treats non-zero empty outdated stdout as failure instead of up-to-date", () => {
+    expect(parseNpmOutdatedJson("", new Map(), 0)).toEqual([]);
+    expect(parseNpmOutdatedJson("", new Map(), 127)).toBeNull();
+  });
+
+  it("parses yarn audit ndjson advisories and rejects error or incomplete streams", () => {
+    const ndjson = [
+      JSON.stringify({
+        type: "auditAdvisory",
+        data: {
+          advisory: {
+            id: 999,
+            module_name: "tar",
+            title: "Arbitrary File Overwrite",
+            severity: "high",
+            vulnerable_versions: "<6.2.1",
+            patched_versions: ">=6.2.1",
+            url: "https://github.com/advisories/GHSA-1234",
+            cves: ["CVE-2024-0001"],
+          },
         },
-      },
-    });
+      }),
+      JSON.stringify({ type: "auditSummary", data: { vulnerabilities: { high: 1 } } }),
+    ].join("\n");
 
     const parsed = parseYarnAuditNdjson(ndjson);
     expect(parsed).toHaveLength(1);
@@ -164,5 +206,84 @@ describe("outdated and audit JSON parsers", () => {
       severity: "high",
       patchedVersions: ">=6.2.1",
     });
+
+    // Missing summary or error record must return null so fallback or error reporting runs
+    const errorOnly = JSON.stringify({ type: "error", data: "Network error" });
+    expect(parseYarnAuditNdjson(errorOnly)).toBeNull();
+
+    const errorWithSummary = [
+      JSON.stringify({ type: "error", data: "503 Service Unavailable" }),
+      JSON.stringify({ type: "auditSummary", data: {} }),
+    ].join("\n");
+    expect(parseYarnAuditNdjson(errorWithSummary)).toBeNull();
+  });
+
+  it("scans installed nested and scoped packages in node_modules for advisory fallback", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "packdeck-nm-test-"));
+    try {
+      expect(collectInstalledNodeModulesPackages(tmpDir)).toEqual({ payload: {}, scannedTree: false });
+
+      const directPkg = path.join(tmpDir, "node_modules", "express");
+      const nestedPkg = path.join(directPkg, "node_modules", "qs");
+      const scopedPkg = path.join(tmpDir, "node_modules", "@scope", "helper");
+      fs.mkdirSync(nestedPkg, { recursive: true });
+      fs.mkdirSync(scopedPkg, { recursive: true });
+
+      fs.writeFileSync(path.join(directPkg, "package.json"), JSON.stringify({ name: "express", version: "4.18.2" }));
+      fs.writeFileSync(path.join(nestedPkg, "package.json"), JSON.stringify({ name: "qs", version: "6.11.0" }));
+      fs.writeFileSync(path.join(scopedPkg, "package.json"), JSON.stringify({ name: "@scope/helper", version: "1.2.3" }));
+
+      const result = collectInstalledNodeModulesPackages(tmpDir);
+      expect(result.scannedTree).toBe(true);
+      expect(result.payload).toEqual({
+        express: ["4.18.2"],
+        qs: ["6.11.0"],
+        "@scope/helper": ["1.2.3"],
+      });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves prior security warnings and outdated counts when menu bar refresh fails", () => {
+    const previous = {
+      projectPath: "/tmp/demo",
+      projectName: "demo",
+      packageManager: "npm" as const,
+      outdatedCount: 3,
+      majorOutdatedCount: 1,
+      vulnerabilityCount: 2,
+      criticalOrHighCount: 1,
+      checkedAt: 1000,
+    };
+
+    const next = resolveProjectHealthSnapshot({
+      projectPath: "/tmp/demo",
+      projectName: "demo",
+      packageManager: "npm",
+      previous,
+      outdatedResult: { status: "rejected", reason: new Error("Offline") },
+      auditResult: {
+        status: "fulfilled",
+        value: {
+          projectPath: "/tmp/demo",
+          packageManager: "npm",
+          timestamp: 2000,
+          total: 0,
+          counts: { critical: 0, high: 0, moderate: 0, low: 0, info: 0 },
+          vulnerabilities: [],
+          source: "registry-advisory",
+          rawError: "fetch failed",
+        },
+      },
+      now: 2000,
+    });
+
+    expect(next.vulnerabilityCount).toBe(2);
+    expect(next.criticalOrHighCount).toBe(1);
+    expect(next.outdatedCount).toBe(3);
+    expect(next.checkedAt).toBe(1000);
+    expect(next.lastError).toContain("Offline");
+    expect(next.lastError).toContain("fetch failed");
   });
 });

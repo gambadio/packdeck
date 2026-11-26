@@ -62,7 +62,7 @@ export const LaunchType = {
 
 export const environment = {
   launchType: LaunchType.UserInitiated,
-  commandMode: "view",
+  entryPointMode: "view",
 };
 
 export const Toast = {

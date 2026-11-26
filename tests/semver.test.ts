@@ -6,6 +6,7 @@ import {
   findWantedVersion,
   isOutdated,
   parseSemver,
+  satisfiesSemverRange,
 } from "../src/lib/semver";
 
 describe("semver utilities", () => {
@@ -63,5 +64,20 @@ describe("semver utilities", () => {
     expect(findWantedVersion("^0.4.0", versions, "2.0.0")).toBe("0.4.5");
     expect(findWantedVersion("1.2.0", versions, "2.0.0")).toBe("1.2.0");
     expect(findWantedVersion("*", versions, "2.0.0")).toBe("2.0.0");
+  });
+
+  it("evaluates compound comparator, OR, hyphen, and x-range semver expressions", () => {
+    const versions = ["1.0.0", "1.2.0", "1.5.0", "1.9.4", "2.0.0", "2.3.1", "3.0.0"];
+
+    expect(satisfiesSemverRange("1.9.4", ">=1.0.0 <2.0.0")).toBe(true);
+    expect(satisfiesSemverRange("2.0.0", ">=1.0.0 <2.0.0")).toBe(false);
+    expect(findWantedVersion(">=1.0.0 <2.0.0", versions, "3.0.0", "1.0.0")).toBe("1.9.4");
+
+    expect(findWantedVersion("^1.0.0 || ^2.0.0", versions, "3.0.0", "1.0.0")).toBe("2.3.1");
+    expect(findWantedVersion("1.0.0 - 1.5.0", versions, "3.0.0", "1.0.0")).toBe("1.5.0");
+    expect(findWantedVersion("1.x", versions, "3.0.0", "1.0.0")).toBe("1.9.4");
+
+    // Unrecognized ranges fall back to current version rather than jumping to latest
+    expect(findWantedVersion("next-tag", versions, "3.0.0", "1.2.0")).toBe("1.2.0");
   });
 });
